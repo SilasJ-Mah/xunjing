@@ -1,0 +1,1473 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>寻径 · 迷宫寻路算法演示</title>
+<style>
+  :root{
+    --bg:#f2eefc; --card:#ffffff; --ink:#4a4368; --muted:#8d86ab;
+    --purple:#7b61ff; --purple-deep:#6a4fe0; --line:#e7e1f8;
+    --wall:#cfc8ee; --visited:#a8b8f2; --frontier:#ffcf6e;
+    --current:#ff7eb6; --path:#6a4fe0; --start:#3fbf7f; --end:#ff6f91;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB","Source Han Sans SC",sans-serif;
+    min-width:1024px;
+  }
+  .page{max-width:1360px;margin:0 auto;padding:8px 24px 6px;}
+
+  /* ===== 顶部标题区 ===== */
+  header{position:relative;text-align:center;padding:2px 0 7px;}
+  header h1{
+    font-size:30px;letter-spacing:10px;font-weight:700;color:#5a4b9e;
+    text-indent:10px;
+  }
+  header .subtitle{margin-top:2px;font-size:13px;color:var(--muted);letter-spacing:2px;}
+  header .deco{position:absolute;color:#c9bdf0;pointer-events:none;}
+  header .deco.left{left:8%;top:18px;}
+  header .deco.right{right:8%;top:26px;}
+
+  /* 音效开关（右上角小胶囊） */
+  #btnSound{
+    position:absolute;right:0;top:6px;
+    padding:4px 12px;font-size:12px;border-radius:999px;cursor:pointer;
+    border:1px solid var(--line);background:#f8f6ff;color:var(--ink);
+    font-family:inherit;transition:all .15s ease;
+  }
+  #btnSound:hover{border-color:var(--purple);color:var(--purple);}
+  #btnSound[aria-pressed="true"]{background:var(--purple);border-color:var(--purple);color:#fff;font-weight:600;}
+
+  /* ===== 主布局 ===== */
+  main{display:flex;gap:16px;align-items:flex-start;}
+  .card{
+    background:var(--card);border:1px solid var(--line);border-radius:16px;
+    box-shadow:0 6px 18px rgba(122,97,200,.10);
+  }
+  .maze-card{flex:1;min-width:0;padding:10px;}
+
+  /* 迷宫卡片顶部工具栏：网格 / 形状 / 模式 */
+  .toolbar{
+    display:flex;align-items:center;justify-content:center;gap:16px;
+    height:26px;margin-bottom:8px;
+  }
+  .tb-group{display:flex;align-items:center;gap:6px;}
+  .tb-label{font-size:12.5px;color:var(--muted);}
+  .seg.mini{flex:none;}
+  .seg.mini button{flex:none;padding:3px 10px;font-size:12px;border-radius:8px;}
+
+  .canvas-wrap{display:flex;justify-content:center;align-items:flex-start;}
+  .canvas-wrap[hidden]{display:none;}
+  canvas{display:block;border-radius:10px;cursor:crosshair;background:#fdfcff;}
+
+  /* 双路竞速 */
+  #raceWrap{display:flex;gap:12px;justify-content:center;align-items:flex-start;}
+  #raceWrap[hidden]{display:none;}
+  .race-lane{min-width:0;}
+  .race-top{
+    display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+    min-height:22px;margin-bottom:4px;font-size:11.5px;color:var(--muted);
+  }
+  .race-title{font-size:13px;font-weight:600;color:#5a4b9e;}
+  .race-info{font-variant-numeric:tabular-nums;}
+  .race-badge{
+    padding:1px 8px;border-radius:999px;font-size:11px;font-weight:600;
+    background:#6a4fe0;color:#fff;
+  }
+  .race-badge[hidden]{display:none;}
+
+  /* 图例 */
+  .legend{
+    display:flex;flex-wrap:wrap;gap:12px;justify-content:center;
+    margin-top:6px;padding-top:5px;border-top:1px dashed var(--line);
+    font-size:12px;color:var(--muted);
+  }
+  .legend .item{display:flex;align-items:center;gap:6px;}
+  .legend .chip{width:14px;height:14px;border-radius:4px;border:1px solid rgba(0,0,0,.06);}
+  .legend .dot{width:14px;height:14px;border-radius:50%;}
+  .legend .item[hidden]{display:none;}
+  .legend .chip.dash{background:repeating-linear-gradient(90deg,#9b8ae8 0 3px,transparent 3px 7px);border:none;height:8px;border-radius:2px;}
+
+  /* ===== 右侧控制面板 ===== */
+  aside{width:300px;flex-shrink:0;display:flex;flex-direction:column;gap:8px;}
+  aside .card{padding:8px 14px;}
+  aside h2{
+    font-size:13px;color:var(--muted);font-weight:600;letter-spacing:2px;
+    margin-bottom:7px;display:flex;align-items:center;gap:6px;
+  }
+  aside h2::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--purple);}
+
+  /* 分段按钮（算法 / 网格大小 / 形状 / 模式） */
+  .seg{display:flex;gap:6px;}
+  .seg button{
+    flex:1;padding:7px 0;font-size:13px;border-radius:9px;cursor:pointer;
+    border:1px solid var(--line);background:#f8f6ff;color:var(--ink);
+    font-family:inherit;transition:all .15s ease;
+  }
+  .seg button:hover:not(:disabled){border-color:var(--purple);color:var(--purple);}
+  .seg button.active{background:var(--purple);border-color:var(--purple);color:#fff;font-weight:600;}
+  .seg button:disabled{opacity:.45;cursor:not-allowed;}
+  .algo-desc{margin-top:6px;font-size:12px;color:var(--muted);line-height:1.55;}
+
+  /* 加权 A* 权重滑块 */
+  .w-row{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px;color:var(--muted);}
+  .w-row[hidden]{display:none;}
+  .w-row input{flex:1;accent-color:var(--purple);cursor:pointer;height:16px;}
+  .w-row #wVal{color:var(--ink);font-variant-numeric:tabular-nums;min-width:26px;text-align:right;}
+
+  /* 控制按钮 */
+  .ctrl-row{display:flex;gap:6px;margin-bottom:10px;}
+  .ctrl-row:last-child{margin-bottom:0;}
+  button{font-family:inherit;}
+  .btn{
+    flex:1;padding:8px 0;font-size:13px;border-radius:10px;cursor:pointer;
+    border:1px solid var(--line);background:#fff;color:var(--ink);
+    transition:all .15s ease;
+  }
+  .btn:hover:not(:disabled){border-color:var(--purple);color:var(--purple);box-shadow:0 2px 8px rgba(123,97,255,.18);}
+  .btn:disabled{opacity:.45;cursor:not-allowed;}
+  .btn.primary{
+    background:var(--purple);border-color:var(--purple);color:#fff;font-weight:600;
+  }
+  .btn.primary:hover:not(:disabled){background:var(--purple-deep);color:#fff;}
+  .btn.primary.running{background:#9a86ff;border-color:#9a86ff;}
+
+  /* 演示速度（两行布局：标签+档位+读数 / 整行滑块） */
+  .speed-row{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);}
+  .speed-row .speed-val{margin-left:auto;color:var(--ink);font-variant-numeric:tabular-nums;}
+  .speed-presets{display:flex;gap:5px;}
+  .speed-presets button{
+    padding:3px 10px;font-size:12px;border-radius:999px;cursor:pointer;
+    border:1px solid var(--line);background:#f8f6ff;color:var(--ink);
+    font-family:inherit;transition:all .15s ease;
+  }
+  .speed-presets button:hover:not(:disabled){border-color:var(--purple);color:var(--purple);}
+  .speed-presets button.active{background:var(--purple);border-color:var(--purple);color:#fff;font-weight:600;}
+  .speed-presets button:disabled{opacity:.45;cursor:not-allowed;}
+  #speed{display:block;width:100%;margin-top:4px;accent-color:var(--purple);cursor:pointer;height:20px;}
+
+  /* 实时统计 */
+  .stats-card.race-on h2{display:none;}
+  .stats-card.race-on .stat-grid{display:none;}
+  .stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+  .stat{
+    background:#f8f6ff;border:1px solid var(--line);border-radius:10px;
+    padding:6px 8px;text-align:center;
+  }
+  .stat .num{display:block;font-size:18px;font-weight:700;color:#5a4b9e;font-variant-numeric:tabular-nums;}
+  .stat .label{display:block;font-size:11px;color:var(--muted);margin-top:2px;}
+  .status{
+    margin-top:8px;padding:6px 10px;border-radius:9px;font-size:12.5px;text-align:center;
+    background:#f4f1fd;color:var(--muted);border:1px dashed var(--line);
+  }
+  .status.ok{background:#e9f9f0;color:#2c8a5c;border-color:#bfe8d2;}
+  .status.bad{background:#fdeef1;color:#c2496b;border-color:#f5cbd6;}
+  .status.busy{background:#f0ebff;color:var(--purple-deep);border-color:#d5c9fb;}
+
+  /* 成绩对比表 */
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th,td{padding:4px 4px;text-align:center;border-bottom:1px solid var(--line);}
+  th{color:var(--muted);font-weight:600;font-size:12px;}
+  tbody tr:last-child td{border-bottom:none;}
+  tbody tr.hl td{background:#f1ecff;color:var(--purple-deep);font-weight:600;}
+  tbody tr.hl td:first-child{border-radius:8px 0 0 8px;}
+  tbody tr.hl td:last-child{border-radius:0 8px 8px 0;}
+
+  /* 底部操作说明 */
+  footer{
+    margin:4px auto 0;max-width:1020px;text-align:center;font-size:12px;color:var(--muted);
+    padding:4px 0 2px;letter-spacing:0.5px;text-wrap:balance;
+  }
+  footer b{color:#6f63a8;font-weight:600;}
+  footer b.nw{white-space:nowrap;}
+  .byline{margin-top:3px;font-size:12.5px;color:#7b6cc4;letter-spacing:1.5px;}
+
+  @media (max-width:1100px){
+    body{min-width:0;}
+    main{flex-direction:column;}
+    aside{width:100%;}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header>
+    <svg class="deco left" width="70" height="60" viewBox="0 0 70 60" fill="currentColor">
+      <path d="M14 6 l2.2 5.6 5.6 2.2 -5.6 2.2 -2.2 5.6 -2.2 -5.6 -5.6 -2.2 5.6 -2.2 z"/>
+      <circle cx="52" cy="40" r="3"/>
+      <circle cx="62" cy="20" r="2"/>
+    </svg>
+    <svg class="deco right" width="80" height="60" viewBox="0 0 80 60" fill="currentColor">
+      <path d="M58 10 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2 z"/>
+      <circle cx="20" cy="42" r="3"/>
+      <circle cx="10" cy="18" r="2"/>
+    </svg>
+    <button id="btnSound" aria-pressed="true">音效 开</button>
+    <h1>寻 径</h1>
+    <p class="subtitle">迷宫寻路算法可视化 · A* / Dijkstra / BFS / 加权 A*</p>
+    <p class="byline">Silas J. Mah</p>
+  </header>
+
+  <main>
+    <!-- 左侧：迷宫主区域 -->
+    <section class="card maze-card">
+      <div class="toolbar">
+        <div class="tb-group">
+          <span class="tb-label">网格</span>
+          <div class="seg mini" id="sizeSeg">
+            <button data-cols="15" data-rows="11">15×11</button>
+            <button data-cols="21" data-rows="15" class="active">21×15</button>
+            <button data-cols="29" data-rows="21">29×21</button>
+          </div>
+        </div>
+        <div class="tb-group">
+          <span class="tb-label">形状</span>
+          <div class="seg mini" id="shapeSeg">
+            <button data-shape="random" class="active">随机</button>
+            <button data-shape="heart">心形</button>
+            <button data-shape="star">星形</button>
+          </div>
+        </div>
+        <div class="tb-group">
+          <span class="tb-label">模式</span>
+          <div class="seg mini" id="modeSeg">
+            <button data-mode="single" class="active">单迷宫</button>
+            <button data-mode="race">竞速</button>
+          </div>
+        </div>
+      </div>
+      <div class="canvas-wrap" id="singleWrap"><canvas id="maze" width="630" height="450"></canvas></div>
+      <div id="raceWrap" hidden>
+        <div class="race-lane">
+          <div class="race-top">
+            <span class="race-title">A*</span>
+            <span class="race-badge" id="badgeA" hidden>先到</span>
+            <span class="race-info" id="raceInfoA">访问 0 · 路径 — · 0.0s</span>
+          </div>
+          <canvas id="mazeA"></canvas>
+        </div>
+        <div class="race-lane">
+          <div class="race-top">
+            <span class="race-title">BFS</span>
+            <span class="race-badge" id="badgeB" hidden>先到</span>
+            <span class="race-info" id="raceInfoB">访问 0 · 路径 — · 0.0s</span>
+          </div>
+          <canvas id="mazeB"></canvas>
+        </div>
+      </div>
+      <div class="legend">
+        <span class="item"><span class="dot" style="background:var(--start)"></span>起点</span>
+        <span class="item"><span class="dot" style="background:var(--end)"></span>终点</span>
+        <span class="item"><span class="chip" style="background:var(--wall)"></span>墙壁</span>
+        <span class="item"><span class="chip" style="background:var(--visited)"></span>已访问</span>
+        <span class="item"><span class="chip" style="background:var(--frontier)"></span>待探索</span>
+        <span class="item"><span class="chip" style="background:var(--current)"></span>当前节点</span>
+        <span class="item"><span class="chip" style="background:var(--path)"></span>最终路径</span>
+        <span class="item" id="cmpLegend" hidden><span class="chip dash"></span><span id="cmpLegendText">淡线：标准 A* 最短路径</span></span>
+      </div>
+    </section>
+
+    <!-- 右侧：控制面板 -->
+    <aside>
+      <div class="card">
+        <h2>算法</h2>
+        <div class="seg" id="algoSeg">
+          <button data-algo="astar" class="active">A*</button>
+          <button data-algo="dijkstra">Dijkstra</button>
+          <button data-algo="bfs">BFS</button>
+          <button data-algo="wastar">加权 A*</button>
+        </div>
+        <p class="algo-desc" id="algoDesc"></p>
+        <div class="w-row" id="wRow" hidden><span>启发权重</span><input type="range" id="weight" min="0" max="2" step="0.1" value="1"><span id="wVal">1.0</span></div>
+      </div>
+
+      <div class="card">
+        <h2>控制</h2>
+        <div class="ctrl-row">
+          <button class="btn primary" id="btnRun">开始</button>
+          <button class="btn" id="btnStep">单步</button>
+          <button class="btn" id="btnReset" disabled>重新开始</button>
+          <button class="btn" id="btnMaze">新迷宫</button>
+        </div>
+        <div class="speed-row">
+          <span>演示速度</span>
+          <div class="speed-presets" id="speedPresets">
+            <button data-v="15">慢</button>
+            <button data-v="30" class="active">中</button>
+            <button data-v="55">快</button>
+          </div>
+          <span class="speed-val" id="speedVal">20 步/秒</span>
+        </div>
+        <input type="range" id="speed" min="1" max="100" value="30">
+      </div>
+
+      <div class="card stats-card" id="statsCard">
+        <h2>实时统计</h2>
+        <div class="stat-grid">
+          <div class="stat"><span class="num" id="stVisited">0</span><span class="label">已访问节点</span></div>
+          <div class="stat"><span class="num" id="stFrontier">0</span><span class="label">待探索节点</span></div>
+          <div class="stat"><span class="num" id="stPath">—</span><span class="label">路径长度</span></div>
+          <div class="stat"><span class="num" id="stTime">0.0s</span><span class="label">用时</span></div>
+        </div>
+        <div class="status" id="status">就绪</div>
+      </div>
+
+      <div class="card">
+        <h2>成绩对比</h2>
+        <table id="scoreTable">
+          <thead><tr><th>算法</th><th>访问节点</th><th>路径长度</th></tr></thead>
+          <tbody>
+            <tr data-row="astar"><td>A*</td><td>—</td><td>—</td></tr>
+            <tr data-row="dijkstra"><td>Dijkstra</td><td>—</td><td>—</td></tr>
+            <tr data-row="bfs"><td>BFS</td><td>—</td><td>—</td></tr>
+            <tr data-row="wastar"><td>加权 A*</td><td>—</td><td>—</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </aside>
+  </main>
+
+  <footer>
+    操作说明：<b>左键点击 / 拖动</b>画墙或擦墙，拖动绿色起点 / 粉色终点换位置 · <b class="nw">开始 / 暂停 / 继续 / 重新开始</b>控制搜索，<b>单步</b>按钮或<b>空格键</b>逐事件推进 · 上方工具栏可换<b>网格 / 形状 / 模式</b>，右侧调<b>演示速度</b>、生成<b>新迷宫</b>，右上角可开关<b>音效</b> · 搜索中与暂停时均不可编辑，编辑后自动重置
+  </footer>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/* ================= 基础工具 ================= */
+function $(id){ return document.getElementById(id); }
+function rnd(n){ return Math.floor(Math.random()*n); }
+
+var canvas = $('maze');
+var cvA = $('mazeA');
+var cvB = $('mazeB');
+
+var DIRS = [[-1,0],[0,1],[1,0],[0,-1]]; // 上右下左
+
+var ALGO_DESC = {
+  astar:    '启发式搜索，朝终点方向优先，访问节点少',
+  dijkstra: '按累计步数均匀扩散，保证最短',
+  bfs:      '逐层扩散，无权图下即最短路径',
+  wastar:   '权重越大越贪心，更快但可能不走最短路'
+};
+
+var ALGO_NAME = { astar:'A*', dijkstra:'Dijkstra', bfs:'BFS', wastar:'加权 A*' };
+
+/* ================= 全局状态 ================= */
+var state = {
+  cols: 21, rows: 15, cell: 24,
+  grid: [],                       // 0=通路 1=墙（两条 lane 共享）
+  start: {r:1, c:1},
+  end:   {r:13, c:19},
+  algo: 'astar',
+  mode: 'single',                 // single | race
+  shape: 'random',                // random | heart | star
+  weight: 1,                      // 加权 A* 的启发权重（0~2）
+  cmpPath: null,                  // 加权 A*(w>1) 结束后，标准 A*(w=1) 的最短路径（淡线对照）
+  phase: 'idle',                  // idle | running | paused | done | fail
+  lanes: [],                      // lane 数组：单迷宫=1 条；竞速=2 条（astar / bfs）
+  acc: 0,                         // 步数累加器（所有 lane 共用节奏）
+  lastTick: 0,
+  stepCount: 0,                   // 单步计数
+  speed: 30,
+  drag: null,                     // 'start' | 'end' | 'wall' | 'erase'
+  lastCell: null,                 // 上一次刷墙所在格（拖动插值用）
+  rafId: 0,                       // 动画帧句柄，保证同一时刻只有一条循环
+};
+
+function k(r,c){ return r * state.cols + c; }
+
+/* ================= lane：一条搜索的全部状态 ================= */
+/* 单迷宫 = 1 条 lane（算法取 algoSeg）；竞速 = 2 条固定 astar / bfs。
+   所有绘制、统计、事件推进都按 lane 传参，互不干扰。 */
+function createLane(algo){
+  return {
+    algo: algo,
+    visited: new Set(),           // 已访问（已扩展）节点 key
+    frontier: new Set(),          // 待探索（在队列中）节点 key
+    current: null,                // 当前节点 {r,c}
+    path: [],                     // 最终路径 [{r,c}...]
+    gen: null,                    // 搜索算法生成器
+    elapsed: 0,                   // 累计运行毫秒（不含暂停）
+    done: false, fail: false,     // 结果
+    ended: false                  // 不再推进（done / fail / 被先到冻结）
+  };
+}
+
+/* 按当前模式保证 lanes 数量与算法正确 */
+function ensureLanes(){
+  if(state.mode === 'race'){
+    if(state.lanes.length !== 2) state.lanes = [createLane('astar'), createLane('bfs')];
+  }else{
+    if(state.lanes.length !== 1) state.lanes = [createLane(state.algo)];
+    state.lanes[0].algo = state.algo;
+  }
+}
+
+/* ================= 迷宫生成（深度优先回溯 + 随机打通环路） ================= */
+function genMaze(cols, rows){
+  var r, c;
+  var g = [];
+  for(r=0; r<rows; r++){
+    var row = [];
+    for(c=0; c<cols; c++) row.push(1);
+    g.push(row);
+  }
+  // 迭代式 DFS 回溯，在奇数坐标间凿路
+  var stack = [[1,1]];
+  g[1][1] = 0;
+  var stepDirs = [[-2,0],[0,2],[2,0],[0,-2]];
+  while(stack.length){
+    var top = stack[stack.length-1];
+    var cr = top[0], cc = top[1];
+    var opts = [];
+    for(var i=0;i<4;i++){
+      var nr = cr + stepDirs[i][0], nc = cc + stepDirs[i][1];
+      if(nr>=1 && nr<rows-1 && nc>=1 && nc<cols-1 && g[nr][nc]===1) opts.push(i);
+    }
+    if(!opts.length){ stack.pop(); continue; }
+    var d = stepDirs[opts[rnd(opts.length)]];
+    g[cr + d[0]/2][cc + d[1]/2] = 0;
+    g[cr + d[0]][cc + d[1]] = 0;
+    stack.push([cr + d[0], cc + d[1]]);
+  }
+  // 随机打通少量墙，形成环路（要求墙两侧已有通路，避免产生死胡同碎块）
+  var extra = Math.floor(cols * rows * 0.05);
+  var guard = extra * 30;
+  while(extra > 0 && guard-- > 0){
+    var wr = 1 + rnd(rows-2), wc = 1 + rnd(cols-2);
+    if(g[wr][wc] !== 1) continue;
+    var open = 0;
+    for(var j=0;j<4;j++){
+      var ar = wr + DIRS[j][0], ac = wc + DIRS[j][1];
+      if(ar>=0 && ar<rows && ac>=0 && ac<cols && g[ar][ac]===0) open++;
+    }
+    if(open >= 2){ g[wr][wc] = 0; extra--; }
+  }
+  return g;
+}
+
+/* ================= 形状迷宫 ================= */
+/* 房间级形状位图：'#'=该房间保留，'.'=空；每个房间在网格上是 (2i+1, 2j+1) 的奇数坐标格 */
+var SHAPE_ROOMS = {
+  heart: {
+    '15x11': [".##.##.", ".#####.", ".#####.", "..###..", "...#..."],
+    '21x15': [".###..###.", "##########", "##########", "##########", ".########.", "..######..", "...####..."],
+    '29x21': ["...###..###...", "..####..####..", "..##########..", ".############.", ".############.", ".############.", "..##########..", "...########...", "....######....", ".....####....."]
+  },
+  star: {
+    '15x11': ["...#...", "...#...", ".#####.", "..###..", "..#.#.."],
+    '21x15': ["....##....", "...####...", "##########", ".########.", "..######..", "..##..##..", ".##....##."],
+    '29x21': ["......##......", ".....####.....", ".....####.....", "....######....", "##############", ".############.", "..##########..", "...########...", "..##......##..", ".##........##."]
+  }
+};
+
+function shapeRooms(cols, rows, shape){
+  var tbl = SHAPE_ROOMS[shape];
+  if(!tbl) return null;
+  var bm = tbl[cols + 'x' + rows];
+  if(!bm) return null;
+  var rc = (cols - 1) / 2, rr = (rows - 1) / 2;
+  if(bm.length !== rr) return null;
+  var rm = [];
+  for(var i=0;i<rr;i++){
+    if(bm[i].length !== rc) return null;
+    var row = [];
+    for(var j=0;j<rc;j++) row.push(bm[i].charAt(j) === '#' ? 1 : 0);
+    rm.push(row);
+  }
+  return rm;
+}
+
+/* 形状迷宫：在房间位图上做随机 DFS 回溯；房间太少返回 null 由上层回退随机迷宫 */
+function genShaped(cols, rows, shape){
+  var rm = shapeRooms(cols, rows, shape);
+  if(!rm) return null;
+  var rr = rm.length, rc = rm[0].length;
+  var r, c, i, j;
+  var g = [];
+  for(r=0;r<rows;r++){ var row=[]; for(c=0;c<cols;c++) row.push(1); g.push(row); }
+  var sr = -1, sc = -1;
+  for(i=0;i<rr && sr<0;i++) for(j=0;j<rc;j++) if(rm[i][j]){ sr=i; sc=j; break; }
+  if(sr < 0) return null;
+  var dirs = [[-1,0],[0,1],[1,0],[0,-1]];
+  var seen = [];
+  for(i=0;i<rr;i++){ var sr2=[]; for(j=0;j<rc;j++) sr2.push(0); seen.push(sr2); }
+  var stack = [[sr, sc]];
+  seen[sr][sc] = 1;
+  g[2*sr+1][2*sc+1] = 0;
+  var rooms = [[sr, sc]];
+  while(stack.length){
+    var top = stack[stack.length-1], cr = top[0], cc = top[1], opts = [];
+    for(var k=0;k<4;k++){
+      var nr = cr + dirs[k][0], nc = cc + dirs[k][1];
+      if(nr>=0 && nr<rr && nc>=0 && nc<rc && rm[nr][nc] && !seen[nr][nc]) opts.push(k);
+    }
+    if(!opts.length){ stack.pop(); continue; }
+    var d = dirs[opts[rnd(opts.length)]];
+    var nr2 = cr + d[0], nc2 = cc + d[1];
+    seen[nr2][nc2] = 1;
+    g[2*nr2+1][2*nc2+1] = 0;                 // 新房间
+    g[2*cr+1+d[0]][2*cc+1+d[1]] = 0;         // 两房间之间的连接格
+    stack.push([nr2, nc2]);
+    rooms.push([nr2, nc2]);
+  }
+  if(rooms.length < 4) return null;
+  // 少量环路：在两个已访问且相邻的房间之间打通连接格
+  var extra = Math.floor(rooms.length * 0.12) + 1;
+  var guard = extra * 40;
+  while(extra > 0 && guard-- > 0){
+    var ri = rnd(rr), rj = rnd(rc);
+    if(!seen[ri][rj]) continue;
+    var d2 = dirs[rnd(4)];
+    var nri = ri + d2[0], nrj = rj + d2[1];
+    if(nri<0 || nri>=rr || nrj<0 || nrj>=rc || !seen[nri][nrj]) continue;
+    var mr = 2*ri+1+d2[0], mc = 2*rj+1+d2[1];
+    if(g[mr][mc] === 1){ g[mr][mc] = 0; extra--; }
+  }
+  // 起点 = 访问到的房间中 r+c 最小，终点 = r+c 最大（同在一棵 DFS 树上必连通）
+  var sR = -1, sC = -1, eR = -1, eC = -1;
+  for(var m=0;m<rooms.length;m++){
+    var gr = 2*rooms[m][0]+1, gc = 2*rooms[m][1]+1;
+    if(sR < 0 || gr + gc < sR + sC){ sR = gr; sC = gc; }
+    if(eR < 0 || gr + gc > eR + eC){ eR = gr; eC = gc; }
+  }
+  return { grid: g, start: {r:sR, c:sC}, end: {r:eR, c:eC} };
+}
+
+/* 按当前形状生成迷宫（含回退） */
+function buildMaze(cols, rows, shape){
+  if(shape === 'heart' || shape === 'star'){
+    var s = genShaped(cols, rows, shape);
+    if(s) return s;
+  }
+  return {
+    grid: genMaze(cols, rows),
+    start: {r:1, c:1},
+    end: {r:rows-2, c:cols-2}
+  };
+}
+
+function newMaze(){
+  var m = buildMaze(state.cols, state.rows, state.shape);
+  state.grid = m.grid;
+  state.start = m.start;
+  state.end = m.end;
+  resetSearch();
+  clearScores();   // 换了迷宫，旧成绩不再适用
+}
+
+/* ================= 搜索算法（生成器，逐步产出事件） ================= */
+function neighbors(r, c){
+  var res = [];
+  for(var i=0;i<4;i++){
+    var nr = r + DIRS[i][0], nc = c + DIRS[i][1];
+    if(nr>=0 && nr<state.rows && nc>=0 && nc<state.cols && state.grid[nr][nc]===0)
+      res.push([nr, nc]);
+  }
+  return res;
+}
+
+function reconstruct(prev, sk, ek){
+  var path = [];
+  var cur = ek;
+  while(cur !== undefined){
+    path.push({r: Math.floor(cur/state.cols), c: cur % state.cols});
+    if(cur === sk) break;
+    cur = prev.get(cur);
+  }
+  path.reverse();
+  return path;
+}
+
+/* 简易二叉堆（按优先级小根堆） */
+function Heap(){ this.a = []; }
+Heap.prototype.size = function(){ return this.a.length; };
+Heap.prototype.push = function(key, p){
+  var a = this.a; a.push({k:key, p:p});
+  var i = a.length - 1;
+  while(i > 0){
+    var par = (i - 1) >> 1;
+    if(a[par].p <= a[i].p) break;
+    var t = a[par]; a[par] = a[i]; a[i] = t; i = par;
+  }
+};
+Heap.prototype.pop = function(){
+  var a = this.a, top = a[0], last = a.pop();
+  if(a.length){
+    a[0] = last;
+    var i = 0;
+    for(;;){
+      var l = 2*i+1, r2 = l+1, m = i;
+      if(l < a.length && a[l].p < a[m].p) m = l;
+      if(r2 < a.length && a[r2].p < a[m].p) m = r2;
+      if(m === i) break;
+      var t = a[m]; a[m] = a[i]; a[i] = t; i = m;
+    }
+  }
+  return top;
+};
+
+function* bfsGen(){
+  var cols = state.cols;
+  var sk = k(state.start.r, state.start.c);
+  var ek = k(state.end.r, state.end.c);
+  var prev = new Map();
+  var seen = new Set([sk]);
+  var queue = [[state.start.r, state.start.c]];
+  var head = 0;
+  yield {t:'frontier', r:state.start.r, c:state.start.c};
+  while(head < queue.length){
+    var cur = queue[head++];
+    var r = cur[0], c = cur[1];
+    yield {t:'visit', r:r, c:c};
+    if(k(r,c) === ek){ yield {t:'done', path: reconstruct(prev, sk, ek)}; return; }
+    var nb = neighbors(r, c);
+    for(var i=0;i<nb.length;i++){
+      var nr = nb[i][0], nc = nb[i][1], nk = k(nr,nc);
+      if(seen.has(nk)) continue;
+      seen.add(nk); prev.set(nk, k(r,c));
+      queue.push([nr,nc]);
+      yield {t:'frontier', r:nr, c:nc};
+    }
+  }
+  yield {t:'fail'};
+}
+
+function* dijkstraGen(){
+  var cols = state.cols;
+  var sk = k(state.start.r, state.start.c);
+  var ek = k(state.end.r, state.end.c);
+  var dist = new Map(), prev = new Map(), closed = new Set();
+  var heap = new Heap();
+  dist.set(sk, 0);
+  heap.push(sk, 0);
+  yield {t:'frontier', r:state.start.r, c:state.start.c};
+  while(heap.size() > 0){
+    var top = heap.pop();
+    if(closed.has(top.k)) continue;
+    closed.add(top.k);
+    var r = Math.floor(top.k/cols), c = top.k % cols;
+    yield {t:'visit', r:r, c:c};
+    if(top.k === ek){ yield {t:'done', path: reconstruct(prev, sk, ek)}; return; }
+    var nb = neighbors(r, c);
+    for(var i=0;i<nb.length;i++){
+      var nr = nb[i][0], nc = nb[i][1], nk = k(nr,nc);
+      if(closed.has(nk)) continue;
+      var nd = top.p + 1;
+      if(!dist.has(nk) || nd < dist.get(nk)){
+        dist.set(nk, nd); prev.set(nk, top.k);
+        heap.push(nk, nd);
+        yield {t:'frontier', r:nr, c:nc};
+      }
+    }
+  }
+  yield {t:'fail'};
+}
+
+/* A* / 加权 A*：优先级 f = ng + w·h，w=1 标准 A*，w=0 等价 Dijkstra，w>1 更贪心 */
+function* astarGen(w){
+  var cols = state.cols;
+  var sk = k(state.start.r, state.start.c);
+  var ek = k(state.end.r, state.end.c);
+  var er = state.end.r, ec = state.end.c;
+  var g = new Map(), prev = new Map(), closed = new Set();
+  var heap = new Heap();
+  g.set(sk, 0);
+  heap.push(sk, w * (Math.abs(state.start.r-er) + Math.abs(state.start.c-ec)));
+  yield {t:'frontier', r:state.start.r, c:state.start.c};
+  while(heap.size() > 0){
+    var top = heap.pop();
+    if(closed.has(top.k)) continue;
+    closed.add(top.k);
+    var r = Math.floor(top.k/cols), c = top.k % cols;
+    yield {t:'visit', r:r, c:c};
+    if(top.k === ek){ yield {t:'done', path: reconstruct(prev, sk, ek)}; return; }
+    var nb = neighbors(r, c);
+    for(var i=0;i<nb.length;i++){
+      var nr = nb[i][0], nc = nb[i][1], nk = k(nr,nc);
+      if(closed.has(nk)) continue;
+      var ng = g.get(top.k) + 1;
+      if(!g.has(nk) || ng < g.get(nk)){
+        g.set(nk, ng); prev.set(nk, top.k);
+        var h = Math.abs(nr-er) + Math.abs(nc-ec);
+        heap.push(nk, ng + w * h);
+        yield {t:'frontier', r:nr, c:nc};
+      }
+    }
+  }
+  yield {t:'fail'};
+}
+
+/* 加权 A* 的对照：同步跑一遍 w=1 的标准 A*，只取最终路径（不产生动画） */
+function standardPath(){
+  var g = astarGen(1);
+  for(var i=0;i<200000;i++){
+    var nx = g.next();
+    if(nx.done) return null;
+    if(nx.value.t === 'done') return nx.value.path;
+    if(nx.value.t === 'fail') return null;
+  }
+  return null;
+}
+
+/* 图例里的“淡线：标准 A* 最短路径（N 格）”只在 加权A* 且 w>1 且已有对照时显示 */
+function refreshCmpLegend(){
+  var show = (state.mode === 'single' && state.algo === 'wastar' && state.weight > 1 &&
+              state.cmpPath && state.cmpPath.length > 1);
+  var el = $('cmpLegend');
+  if(el) el.hidden = !show;
+  if(show) $('cmpLegendText').textContent = '淡线：标准 A* 最短路径（' + state.cmpPath.length + ' 格）';
+}
+
+function makeGen(algo){
+  if(algo === 'bfs') return bfsGen();
+  if(algo === 'dijkstra') return dijkstraGen();
+  if(algo === 'wastar') return astarGen(state.weight);
+  return astarGen(1);
+}
+
+/* ================= 搜索流程控制 ================= */
+function applyEvent(lane, ev){
+  if(ev.t === 'frontier'){
+    lane.frontier.add(k(ev.r, ev.c));
+  }else if(ev.t === 'visit'){
+    lane.frontier.delete(k(ev.r, ev.c));
+    lane.visited.add(k(ev.r, ev.c));
+    lane.current = {r:ev.r, c:ev.c};
+  }else if(ev.t === 'done'){
+    lane.path = ev.path;
+    lane.current = null;
+    lane.frontier.clear();         // 搜索结束，待探索节点归零
+    lane.done = true;
+    lane.ended = true;
+    if(state.mode === 'race'){
+      // 任一 lane 先到终点：该列挂徽标，另一条 lane 停止推进、画面保留
+      var idx = state.lanes.indexOf(lane);
+      state.phase = 'done';
+      $(idx === 0 ? 'badgeA' : 'badgeB').hidden = false;
+      setStatus(ALGO_NAME[lane.algo] + ' 先到！访问 ' + lane.visited.size + ' · 路径 ' + ev.path.length + ' 格', 'ok');
+      recordScore(lane);           // 只有到终点的 lane 写成绩
+      playDing();
+      startFx(lane, idx === 0 ? cvA : cvB);
+    }else{
+      state.phase = 'done';
+      state.cmpPath = (lane.algo === 'wastar' && state.weight > 1) ? standardPath() : null;
+      refreshCmpLegend();
+      setStatus('找到路径，长度 ' + ev.path.length + ' 格，访问 ' + lane.visited.size + ' 个节点', 'ok');
+      recordScore(lane);
+      playDing();
+      startFx(lane, canvas);
+    }
+  }else if(ev.t === 'fail'){
+    lane.current = null;
+    lane.frontier.clear();         // 搜索结束，待探索节点归零
+    lane.fail = true;
+    lane.ended = true;
+    if(state.mode === 'race'){
+      var allEnded = state.lanes.every(function(l){ return l.ended; });
+      if(allEnded){
+        state.phase = 'fail';
+        setStatus('两边都没有可行路径', 'bad');
+      }else{
+        setStatus(ALGO_NAME[lane.algo] + ' 无解，另一方继续搜索中…', 'busy');
+      }
+      updateRaceInfo();
+    }else{
+      state.phase = 'fail';
+      setStatus('没有可行路径，试试擦掉几面墙或移动终点', 'bad');
+      recordScore(lane);
+    }
+  }
+}
+
+function loop(ts){
+  state.rafId = 0;                          // 本帧已触发，句柄失效
+  if(state.phase !== 'running') return;
+  var realDt = ts - state.lastTick;         // 真实计时：切后台/掉帧也如实累计
+  var dt = Math.min(realDt, 100);           // 步进节奏用：截断，避免一次跳太多步
+  state.lastTick = ts;
+  // 演示速度 → 每秒步数（低档更细腻，高档爆发）
+  var sps = speedSps(state.speed);
+  state.acc += dt / 1000 * sps;
+  var n = Math.min(Math.floor(state.acc), 600);
+  state.acc -= Math.floor(state.acc);
+  state.lanes.forEach(function(l){ if(!l.ended) l.elapsed += realDt; });
+  while(n-- > 0 && state.phase === 'running'){
+    var progressed = false;
+    for(var i=0;i<state.lanes.length;i++){
+      var lane = state.lanes[i];
+      if(lane.ended) continue;
+      var nx = lane.gen.next();
+      if(nx.done){ lane.ended = true; continue; }
+      applyEvent(lane, nx.value);
+      progressed = true;
+      if(state.phase !== 'running') break;
+    }
+    if(!progressed) break;
+  }
+  drawAll();
+  updateStats();
+  updateRaceInfo();
+  if(state.phase === 'running'){
+    state.rafId = requestAnimationFrame(loop);
+  }else{
+    updateButtons();
+  }
+}
+
+function stopLoop(){
+  if(state.rafId){ cancelAnimationFrame(state.rafId); state.rafId = 0; }
+}
+
+function initLanes(){
+  ensureLanes();
+  state.lanes.forEach(function(l){ l.gen = makeGen(l.algo); });
+}
+
+function startSearch(){
+  resetSearch();
+  initLanes();
+  state.phase = 'running';
+  state.lastTick = performance.now();
+  setStatus('搜索中…', 'busy');
+  updateButtons();
+  state.rafId = requestAnimationFrame(loop);
+}
+
+function pauseSearch(){
+  stopLoop();                              // 取消挂起的帧，避免快速点按出现双循环
+  state.phase = 'paused';
+  setStatus('已暂停', 'busy');
+  updateButtons();
+}
+
+function resumeSearch(){
+  stopLoop();                              // 先取消旧帧，保证同一时刻只有一条循环
+  state.phase = 'running';
+  state.lastTick = performance.now();
+  setStatus('搜索中…', 'busy');
+  updateButtons();
+  state.rafId = requestAnimationFrame(loop);
+}
+
+function resetSearch(){
+  stopLoop();                              // 重置时取消上一帧回调
+  cancelFx();
+  ensureLanes();
+  state.lanes.forEach(function(l){
+    l.gen = null;
+    l.visited.clear();
+    l.frontier.clear();
+    l.current = null;
+    l.path = [];
+    l.elapsed = 0;
+    l.done = false; l.fail = false; l.ended = false;
+  });
+  state.acc = 0;
+  state.stepCount = 0;
+  state.cmpPath = null;
+  state.phase = 'idle';
+  refreshCmpLegend();
+  $('badgeA').hidden = true;
+  $('badgeB').hidden = true;
+  setStatus('就绪', '');
+  updateStats();
+  updateRaceInfo();
+  updateButtons();
+  drawAll();
+}
+
+/* 单步执行：idle → 初始化并走 1 事件后停在 paused；paused → 再走 1 事件 */
+function stepOnce(){
+  if(state.phase === 'running' || state.phase === 'done' || state.phase === 'fail') return;
+  if(state.phase === 'idle'){
+    initLanes();
+    state.stepCount = 0;
+  }
+  cancelFx();
+  for(var i=0;i<state.lanes.length;i++){      // 竞速下两条 lane 各推进 1 个事件
+    var lane = state.lanes[i];
+    if(lane.ended) continue;
+    var nx = lane.gen.next();
+    if(nx.done){ lane.ended = true; continue; }
+    applyEvent(lane, nx.value);
+  }
+  state.stepCount++;
+  if(state.phase !== 'done' && state.phase !== 'fail'){
+    state.phase = 'paused';
+    setStatus('单步：已走 ' + state.stepCount + ' 步', 'busy');
+  }
+  drawAll();
+  updateStats();
+  updateRaceInfo();
+  updateButtons();
+}
+
+/* ================= 成绩记录 ================= */
+function recordScore(lane){
+  var row = document.querySelector('tr[data-row="' + lane.algo + '"]');
+  if(!row) return;
+  row.children[1].textContent = lane.visited.size;
+  row.children[2].textContent = lane.done ? lane.path.length : '无解';
+  var rows = document.querySelectorAll('#scoreTable tbody tr');
+  for(var i=0;i<rows.length;i++) rows[i].classList.remove('hl');
+  row.classList.add('hl');
+}
+
+function clearScores(){
+  var rows = document.querySelectorAll('#scoreTable tbody tr');
+  for(var i=0;i<rows.length;i++){
+    rows[i].children[1].textContent = '—';
+    rows[i].children[2].textContent = '—';
+    rows[i].classList.remove('hl');
+  }
+}
+
+/* ================= 界面更新 ================= */
+function setStatus(text, cls){
+  var el = $('status');
+  el.textContent = text;
+  el.className = 'status' + (cls ? ' ' + cls : '');
+}
+
+function updateStats(){
+  var lane = state.lanes[0];
+  if(!lane) return;
+  $('stVisited').textContent = lane.visited.size;
+  $('stFrontier').textContent = lane.frontier.size;
+  $('stPath').textContent = lane.path.length ? lane.path.length : '—';
+  $('stTime').textContent = (lane.elapsed/1000).toFixed(1) + 's';
+}
+
+function updateRaceInfo(){
+  if(state.mode !== 'race' || state.lanes.length < 2) return;
+  var infos = [$('raceInfoA'), $('raceInfoB')];
+  for(var i=0;i<2;i++){
+    var l = state.lanes[i];
+    var pathTxt = l.done ? l.path.length : (l.fail ? '无解' : '—');
+    infos[i].textContent = '访问 ' + l.visited.size + ' · 路径 ' + pathTxt + ' · ' + (l.elapsed/1000).toFixed(1) + 's';
+  }
+}
+
+function updateButtons(){
+  var run = $('btnRun'), step = $('btnStep'), reset = $('btnReset'), maze = $('btnMaze');
+  var busy = (state.phase === 'running' || state.phase === 'paused');
+  if(state.phase === 'running'){ run.textContent = '暂停'; run.classList.add('running'); }
+  else if(state.phase === 'paused'){ run.textContent = '继续'; run.classList.remove('running'); }
+  else { run.textContent = '开始'; run.classList.remove('running'); }
+  reset.disabled = (state.phase === 'idle');
+  step.disabled = (state.phase === 'running' || state.phase === 'done' || state.phase === 'fail');
+  maze.disabled = busy;
+  // 运行/暂停期间禁止切换算法与网格大小；竞速模式算法固定 A* vs BFS
+  var raceLock = (state.mode === 'race');
+  document.querySelectorAll('#algoSeg button').forEach(function(b){ b.disabled = busy || raceLock; });
+  document.querySelectorAll('#sizeSeg button').forEach(function(b){ b.disabled = busy; });
+}
+
+/* ================= 绘制 ================= */
+function roundRect(c2, x, y, w, h, r){
+  c2.beginPath();
+  c2.moveTo(x+r, y);
+  c2.arcTo(x+w, y, x+w, y+h, r);
+  c2.arcTo(x+w, y+h, x, y+h, r);
+  c2.arcTo(x, y+h, x, y, r);
+  c2.arcTo(x, y, x+w, y, r);
+  c2.closePath();
+}
+
+function drawStar(c2, cx, cy, R, r, color){
+  c2.fillStyle = color;
+  c2.beginPath();
+  for(var i=0;i<10;i++){
+    var ang = -Math.PI/2 + i*Math.PI/5;
+    var rad = (i % 2 === 0) ? R : r;
+    var x = cx + Math.cos(ang)*rad, y = cy + Math.sin(ang)*rad;
+    if(i===0) c2.moveTo(x,y); else c2.lineTo(x,y);
+  }
+  c2.closePath();
+  c2.fill();
+}
+
+/* 把共享 grid + 某条 lane 的搜索状态画到指定 canvas 上 */
+function drawOn(cv, lane){
+  var c2 = cv.getContext('2d');
+  var cols = state.cols, rows = state.rows, cell = state.cell;
+  c2.clearRect(0, 0, cols*cell, rows*cell);
+  var r, c;
+  // 底层：墙与通路
+  for(r=0;r<rows;r++){
+    for(c=0;c<cols;c++){
+      if(state.grid[r][c] === 1){
+        c2.fillStyle = '#cfc8ee';
+        c2.fillRect(c*cell, r*cell, cell, cell);   // 连续浅色墙体，减轻视觉分量
+      }
+    }
+  }
+  // 已访问 / 待探索 / 当前节点
+  function paintSet(set, color){
+    c2.fillStyle = color;
+    set.forEach(function(key){
+      var rr = Math.floor(key/cols), cc = key%cols;
+      roundRect(c2, cc*cell+1.5, rr*cell+1.5, cell-3, cell-3, Math.min(4, cell*0.25));
+      c2.fill();
+    });
+  }
+  paintSet(lane.visited, '#a8b8f2');
+  paintSet(lane.frontier, '#ffcf6e');
+  if(lane.current){
+    c2.fillStyle = '#ff7eb6';
+    roundRect(c2, lane.current.c*cell+1, lane.current.r*cell+1, cell-2, cell-2, Math.min(5, cell*0.3));
+    c2.fill();
+  }
+  // 加权 A*(w>1) 的参照：标准 A* 最短路径（淡色虚线），画在最终路径之下
+  if(state.mode === 'single' && state.algo === 'wastar' && state.weight > 1 && state.cmpPath && state.cmpPath.length > 1){
+    c2.save();
+    c2.strokeStyle = '#9b8ae8';
+    c2.lineWidth = Math.max(2, cell*0.20);
+    c2.lineCap = 'butt';
+    c2.lineJoin = 'round';
+    c2.setLineDash([Math.max(3, cell*0.30), Math.max(3, cell*0.30)]);
+    c2.beginPath();
+    for(var ci=0; ci<state.cmpPath.length; ci++){
+      var qx = state.cmpPath[ci].c*cell + cell/2, qy = state.cmpPath[ci].r*cell + cell/2;
+      if(ci===0) c2.moveTo(qx,qy); else c2.lineTo(qx,qy);
+    }
+    c2.stroke();
+    c2.restore();
+  }
+  // 最终路径：圆角粗线
+  if(lane.path.length > 1){
+    c2.strokeStyle = '#6a4fe0';
+    c2.lineWidth = Math.max(3, cell*0.42);
+    c2.lineCap = 'round';
+    c2.lineJoin = 'round';
+    c2.beginPath();
+    for(var i=0;i<lane.path.length;i++){
+      var px = lane.path[i].c*cell + cell/2;
+      var py = lane.path[i].r*cell + cell/2;
+      if(i===0) c2.moveTo(px,py); else c2.lineTo(px,py);
+    }
+    c2.stroke();
+  }
+  // 起点（绿圆点）：画在路径之上，白色底圈防止被路径线遮盖
+  var sx = state.start.c*cell + cell/2, sy = state.start.r*cell + cell/2;
+  c2.fillStyle = '#ffffff';
+  c2.beginPath(); c2.arc(sx, sy, cell*0.42, 0, Math.PI*2); c2.fill();
+  c2.fillStyle = '#3fbf7f';
+  c2.beginPath(); c2.arc(sx, sy, cell*0.34, 0, Math.PI*2); c2.fill();
+  c2.fillStyle = '#ffffff';
+  c2.beginPath(); c2.arc(sx, sy, cell*0.12, 0, Math.PI*2); c2.fill();
+  // 终点（粉色星星）：画在路径之上，白色描边防止被路径线遮盖
+  var ex = state.end.c*cell + cell/2, ey = state.end.r*cell + cell/2;
+  drawStar(c2, ex, ey, cell*0.52, cell*0.24, '#ffffff');
+  drawStar(c2, ex, ey, cell*0.42, cell*0.18, '#ff6f91');
+}
+
+/* 重画当前模式下所有可见画布 */
+function drawAll(){
+  if(state.mode === 'race'){
+    if(state.lanes.length >= 2){
+      drawOn(cvA, state.lanes[0]);
+      drawOn(cvB, state.lanes[1]);
+    }
+  }else if(state.lanes.length){
+    drawOn(canvas, state.lanes[0]);
+  }
+}
+
+function fitCanvas(){
+  var dpr = window.devicePixelRatio || 1;
+  var wrap = (state.mode === 'race') ? $('raceWrap') : $('singleWrap');
+  var availW = Math.max(200, wrap.clientWidth - 4);
+  var availH = Math.max(240, window.innerHeight - 235);
+  var extraH = 0;
+  if(state.mode === 'race'){
+    availW = (availW - 12) / 2;   // 左右两块 canvas 并排，间距 12px
+    extraH = 26;                  // 每列顶部标题/信息行高度
+  }
+  var cw = Math.floor(availW / state.cols);
+  var ch = Math.floor((availH - extraH) / state.rows);
+  var cell = Math.max(9, Math.min(cw, ch, 40));
+  state.cell = cell;
+  var list = (state.mode === 'race') ? [cvA, cvB] : [canvas];
+  list.forEach(function(cv){
+    cv.style.width = cell*state.cols + 'px';
+    cv.style.height = cell*state.rows + 'px';
+    cv.width = cell*state.cols * dpr;
+    cv.height = cell*state.rows * dpr;
+    cv.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
+  });
+  drawAll();
+}
+
+/* ================= 鼠标交互（三个 canvas 共用，共享 grid/start/end） ================= */
+function cellFromEvent(e){
+  var rect = e.currentTarget.getBoundingClientRect();
+  var c = Math.floor((e.clientX - rect.left) / state.cell);
+  var r = Math.floor((e.clientY - rect.top) / state.cell);
+  if(r<0 || c<0 || r>=state.rows || c>=state.cols) return null;
+  return {r:r, c:c};
+}
+
+function same(a,b){ return a.r===b.r && a.c===b.c; }
+
+var statusTimer = null;
+/* 运行/暂停时点击画布：按实际状态提示，1.5 秒后恢复原状态文字 */
+function flashEditBlocked(){
+  var text = (state.phase === 'paused')
+    ? '已暂停，无法编辑迷宫，请点「继续」或「重新开始」'
+    : '搜索进行中，无法编辑迷宫';
+  setStatus(text, 'busy');
+  clearTimeout(statusTimer);
+  statusTimer = setTimeout(function(){
+    if(state.phase === 'running') setStatus('搜索中…', 'busy');
+    else if(state.phase === 'paused') setStatus('已暂停', 'busy');
+  }, 1500);
+}
+
+/* 在当前格应用画墙 / 擦墙（跳过起点与终点） */
+function applyBrush(r, c){
+  if((r === state.start.r && c === state.start.c) ||
+     (r === state.end.r   && c === state.end.c)) return false;
+  if(state.drag === 'wall'  && state.grid[r][c] === 0){ state.grid[r][c] = 1; return true; }
+  if(state.drag === 'erase' && state.grid[r][c] === 1){ state.grid[r][c] = 0; return true; }
+  return false;
+}
+
+/* 沿两格之间的直线逐格补涂（Bresenham），快速拖动不漏格 */
+function paintLine(a, b){
+  var dr = Math.abs(b.r - a.r), dc = Math.abs(b.c - a.c);
+  var sr = a.r < b.r ? 1 : -1, sc = a.c < b.c ? 1 : -1;
+  var err = dc - dr, r = a.r, c = a.c, changed = false;
+  for(;;){
+    if(applyBrush(r, c)) changed = true;
+    if(r === b.r && c === b.c) break;
+    var e2 = 2 * err;
+    if(e2 > -dr){ err -= dr; c += sc; }
+    if(e2 <  dc){ err += dc; r += sr; }
+  }
+  if(changed) drawAll();
+}
+
+function onMouseDown(e){
+  if(e.button !== 0) return;                  // 仅允许鼠标左键编辑，其它键不响应
+  var p = cellFromEvent(e);
+  if(!p) return;
+  if(state.phase === 'running' || state.phase === 'paused'){
+    flashEditBlocked();
+    return;
+  }
+  if(same(p, state.start)){ state.drag = 'start'; return; }
+  if(same(p, state.end)){ state.drag = 'end'; return; }
+  // 画墙 / 擦墙
+  if(state.phase !== 'idle') resetSearch();   // 编辑后自动重置搜索状态
+  clearScores();                              // 手动改墙，清空成绩对比
+  state.drag = (state.grid[p.r][p.c] === 1) ? 'erase' : 'wall';
+  playPop();                                  // 一次拖拽只响一声
+  applyBrush(p.r, p.c);
+  state.lastCell = p;
+  drawAll();
+}
+
+function onMouseMove(e){
+  if(!state.drag) return;
+  var p = cellFromEvent(e);
+  if(!p) return;
+  if(state.drag === 'start' || state.drag === 'end'){
+    var target = state.drag === 'start' ? state.start : state.end;
+    var other  = state.drag === 'start' ? state.end : state.start;
+    if(state.grid[p.r][p.c] === 0 && !same(p, other) && !same(p, target)){
+      target.r = p.r; target.c = p.c;
+      if(state.phase !== 'idle') resetSearch();
+      clearScores();   // 拖动了起点/终点，清空成绩对比
+      drawAll();
+    }
+  }else{
+    // 画墙 / 擦墙：从上一格到当前格逐格插值，快速拖动不断线
+    var from = state.lastCell || p;
+    paintLine(from, p);
+    state.lastCell = p;
+  }
+}
+
+/* 结束拖拽：松开、鼠标离开画布、窗口失焦都收尾，避免"丢了还在画" */
+function endDrag(){ state.drag = null; state.lastCell = null; }
+window.addEventListener('mouseup', endDrag);
+window.addEventListener('blur', endDrag);
+
+[canvas, cvA, cvB].forEach(function(cv){
+  cv.addEventListener('mousedown', onMouseDown);
+  cv.addEventListener('mousemove', onMouseMove);
+  cv.addEventListener('mouseleave', endDrag);
+  cv.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+});
+
+/* ================= 到达彩蛋（星星闪烁 + 圆点跑路 + Found！） ================= */
+var fx = null;   // {cv, lane, t0, raf}
+
+function cancelFx(){
+  if(fx){ cancelAnimationFrame(fx.raf); fx = null; }
+}
+
+function startFx(lane, cv){
+  cancelFx();
+  if(!lane.path || lane.path.length < 2) return;
+  fx = { cv: cv, lane: lane, t0: performance.now(), raf: requestAnimationFrame(fxTick) };
+}
+
+function fxTick(ts){
+  if(!fx) return;
+  var t = ts - fx.t0;
+  if(t >= 2300){
+    var cv = fx.cv, lane = fx.lane;
+    cancelFx();
+    drawOn(cv, lane);              // 结束后重画干净画面，不残留
+    return;
+  }
+  drawFxFrame(t);
+  fx.raf = requestAnimationFrame(fxTick);
+}
+
+function drawFxFrame(t){
+  var cv = fx.cv, lane = fx.lane, cell = state.cell;
+  drawOn(cv, lane);                // 每帧先重画基础画面再叠加特效
+  var c2 = cv.getContext('2d');
+  var ex = state.end.c*cell + cell/2, ey = state.end.r*cell + cell/2;
+  // 终点星星闪两下（每 220ms 一次：变亮紫并稍放大再复原）
+  var scale = 1, col = '#ff6f91';
+  if(t < 440){
+    var amp = Math.sin(Math.PI * (t % 220) / 220);
+    scale = 1 + 0.22 * amp;
+    if(amp > 0.4) col = '#6a4fe0';
+  }
+  drawStar(c2, ex, ey, cell*0.52*scale, cell*0.24*scale, '#ffffff');
+  drawStar(c2, ex, ey, cell*0.42*scale, cell*0.18*scale, col);
+  // 小圆点沿最终路径从起点跑到终点（约 700ms）
+  if(t < 950 && lane.path.length > 1){
+    var p = Math.min(t / 700, 1) * (lane.path.length - 1);
+    var i0 = Math.floor(p), i1 = Math.min(i0+1, lane.path.length-1), f = p - i0;
+    var px = (lane.path[i0].c + (lane.path[i1].c - lane.path[i0].c)*f) * cell + cell/2;
+    var py = (lane.path[i0].r + (lane.path[i1].r - lane.path[i0].r)*f) * cell + cell/2;
+    c2.fillStyle = '#6a4fe0';
+    c2.strokeStyle = '#ffffff';
+    c2.lineWidth = 1.5;
+    c2.beginPath(); c2.arc(px, py, Math.max(2.5, cell*0.16), 0, Math.PI*2); c2.fill(); c2.stroke();
+  }
+  // 到达后终点上方冒出 Found！，停留约 1.2s 后淡出
+  if(t >= 700){
+    var alpha = (t > 1900) ? Math.max(0, 1 - (t-1900)/400) : 1;
+    c2.globalAlpha = alpha;
+    c2.font = '700 12px "PingFang SC","Microsoft YaHei",sans-serif';
+    c2.textAlign = 'center';
+    c2.textBaseline = 'bottom';
+    c2.lineWidth = 3;
+    c2.strokeStyle = 'rgba(255,255,255,.9)';
+    c2.strokeText('Found！', ex, ey - cell*0.55);
+    c2.fillStyle = '#6a4fe0';
+    c2.fillText('Found！', ex, ey - cell*0.55);
+    c2.globalAlpha = 1;
+  }
+}
+
+/* ================= 音效（WebAudio 合成，默认开） ================= */
+var soundOn = true;
+var audioCtx = null;
+
+function ensureAudio(){
+  if(!audioCtx){
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if(!AC) return null;
+    audioCtx = new AC();                        // 懒创建
+  }
+  if(audioCtx.state === 'suspended') audioCtx.resume();   // 用户手势后恢复
+  return audioCtx;
+}
+
+/* 首次交互时就把 AudioContext 准备好（默认音效为开，避免首个声音被浏览器挂起） */
+document.addEventListener('pointerdown', function(){ ensureAudio(); }, { once: true });
+
+/* 画墙/擦墙："啪"，约 40ms，triangle 420→160Hz 快速衰减，一次拖拽只响一声 */
+function playPop(){
+  if(!soundOn) return;
+  var ac = ensureAudio(); if(!ac) return;
+  var t = ac.currentTime;
+  var o = ac.createOscillator(), g = ac.createGain();
+  o.type = 'triangle';
+  o.frequency.setValueAtTime(420, t);
+  o.frequency.exponentialRampToValueAtTime(160, t + 0.04);
+  g.gain.setValueAtTime(0.10, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
+  o.connect(g); g.connect(ac.destination);
+  o.start(t); o.stop(t + 0.05);
+}
+
+/* 找到路径（含竞速先到）："叮"，清亮 sin 880→1320Hz，约 0.25s */
+function playDing(){
+  if(!soundOn) return;
+  var ac = ensureAudio(); if(!ac) return;
+  var t = ac.currentTime;
+  var o = ac.createOscillator(), g = ac.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(880, t);
+  o.frequency.exponentialRampToValueAtTime(1320, t + 0.08);
+  g.gain.setValueAtTime(0.09, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+  o.connect(g); g.connect(ac.destination);
+  o.start(t); o.stop(t + 0.26);
+}
+
+/* ================= 模式切换 ================= */
+function setMode(mode){
+  if(state.mode === mode) return;
+  state.mode = mode;
+  document.querySelectorAll('#modeSeg button').forEach(function(b){
+    b.classList.toggle('active', b.dataset.mode === mode);
+  });
+  var race = (mode === 'race');
+  $('singleWrap').hidden = race;
+  $('raceWrap').hidden = !race;
+  $('statsCard').classList.toggle('race-on', race);   // 竞速隐藏实时统计，仅保留状态栏
+  if(race){
+    $('algoDesc').textContent = '竞速模式固定 A* vs BFS';
+    $('wRow').hidden = true;
+  }else{
+    $('algoDesc').textContent = ALGO_DESC[state.algo];
+    $('wRow').hidden = (state.algo !== 'wastar');
+  }
+  resetSearch();      // 两条 lane 一起重置（单迷宫则重置唯一 lane）
+  fitCanvas();
+}
+
+/* ================= 控件事件 ================= */
+$('btnRun').addEventListener('click', function(){
+  if(state.phase === 'running') pauseSearch();
+  else if(state.phase === 'paused') resumeSearch();
+  else startSearch();
+});
+
+$('btnStep').addEventListener('click', stepOnce);
+
+$('btnReset').addEventListener('click', function(){ resetSearch(); });
+
+$('btnMaze').addEventListener('click', function(){
+  newMaze();
+  fitCanvas();
+});
+
+/* 空格键 = 单步（先 blur，防止焦点按钮被空格二次触发） */
+window.addEventListener('keydown', function(e){
+  if(e.code === 'Space'){
+    e.preventDefault();
+    if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    stepOnce();
+  }
+});
+
+/* 演示速度：滑块值 → 每秒步数，读数与档位高亮联动 */
+function speedSps(v){ return 8 + Math.pow(v / 100, 2.5) * 240; }
+
+function updateSpeedUI(){
+  $('speedVal').textContent = Math.round(speedSps(state.speed)) + ' 步/秒';
+  document.querySelectorAll('#speedPresets button').forEach(function(b){
+    b.classList.toggle('active', parseInt(b.dataset.v, 10) === state.speed);
+  });
+}
+
+$('speed').addEventListener('input', function(){
+  state.speed = parseInt(this.value, 10);
+  updateSpeedUI();   // 拖动手动调速：只有正好等于某档时该档才高亮
+});
+
+document.querySelectorAll('#speedPresets button').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    state.speed = parseInt(btn.dataset.v, 10);
+    $('speed').value = state.speed;
+    updateSpeedUI();
+  });
+});
+
+document.querySelectorAll('#algoSeg button').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    if(state.algo === btn.dataset.algo) return;
+    state.algo = btn.dataset.algo;
+    document.querySelectorAll('#algoSeg button').forEach(function(b){
+      b.classList.toggle('active', b === btn);
+    });
+    $('algoDesc').textContent = ALGO_DESC[state.algo];
+    $('wRow').hidden = (state.algo !== 'wastar');   // 只有加权 A* 显示权重滑块
+    if(state.phase !== 'idle') resetSearch();  // 切换算法自动重置搜索状态
+  });
+});
+
+/* 加权 A*：拖动权重 → 更新读数并重置搜索 */
+$('weight').addEventListener('input', function(){
+  state.weight = parseFloat(this.value);
+  $('wVal').textContent = state.weight.toFixed(1);
+  resetSearch();
+});
+
+document.querySelectorAll('#sizeSeg button').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    var cols = parseInt(btn.dataset.cols, 10);
+    var rows = parseInt(btn.dataset.rows, 10);
+    if(cols === state.cols && rows === state.rows) return;
+    document.querySelectorAll('#sizeSeg button').forEach(function(b){
+      b.classList.toggle('active', b === btn);
+    });
+    state.cols = cols; state.rows = rows;
+    newMaze();
+    fitCanvas();
+  });
+});
+
+/* 形状切换：立刻按当前网格 × 形状重建迷宫并清空搜索/成绩 */
+document.querySelectorAll('#shapeSeg button').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    if(state.shape === btn.dataset.shape) return;
+    state.shape = btn.dataset.shape;
+    document.querySelectorAll('#shapeSeg button').forEach(function(b){
+      b.classList.toggle('active', b === btn);
+    });
+    newMaze();
+    fitCanvas();
+  });
+});
+
+/* 模式切换：单迷宫 / 双路竞速 */
+document.querySelectorAll('#modeSeg button').forEach(function(btn){
+  btn.addEventListener('click', function(){ setMode(btn.dataset.mode); });
+});
+
+/* 音效开关 */
+$('btnSound').addEventListener('click', function(){
+  soundOn = !soundOn;
+  this.textContent = soundOn ? '音效 开' : '音效 关';
+  this.setAttribute('aria-pressed', soundOn ? 'true' : 'false');
+  if(soundOn) ensureAudio();
+});
+
+window.addEventListener('resize', fitCanvas);
+
+/* ================= 初始化 ================= */
+ensureLanes();
+$('algoDesc').textContent = ALGO_DESC[state.algo];
+updateSpeedUI();
+var m0 = buildMaze(state.cols, state.rows, state.shape);
+state.grid = m0.grid;
+state.start = m0.start;
+state.end = m0.end;
+fitCanvas();
+updateStats();
+updateButtons();
+})();
+</script>
+</body>
+</html>
